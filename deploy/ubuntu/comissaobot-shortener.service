@@ -1,0 +1,15 @@
+[Unit]
+Description=ComissaoBot shortener
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/comissaobot
+EnvironmentFile=/opt/comissaobot/.env
+ExecStart=/opt/comissaobot/.venv/bin/comissaobot serve-links
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
