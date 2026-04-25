@@ -1,0 +1,26 @@
+[project]
+name = "comissaobot"
+version = "0.1.0"
+description = "Bot semi-autonomo para captar ofertas e aprovar publicacoes com link de afiliado."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "beautifulsoup4>=4.12.3",
+  "playwright>=1.53.0",
+  "python-dotenv>=1.1.0",
+  "python-telegram-bot>=22.0",
+  "requests>=2.32.3",
+]
+
+[project.scripts]
+comissaobot = "comissaobot.main:main"
+
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
