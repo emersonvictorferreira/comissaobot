@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
 from urllib.parse import urlparse
 
 from .repository import OfferRepository
@@ -23,6 +24,31 @@ def build_short_url(base_url: str, short_code: str) -> str:
     if not base_url:
         return ""
     return f"{base_url}/{short_code}"
+
+
+def is_public_base_url(base_url: str) -> bool:
+    if not base_url:
+        return False
+
+    parsed = urlparse(base_url)
+    host = (parsed.hostname or "").strip().lower()
+    if not host:
+        return False
+
+    if host in {"127.0.0.1", "localhost", "0.0.0.0"}:
+        return False
+
+    try:
+        ip = ip_address(host)
+        return not (
+            ip.is_loopback
+            or ip.is_private
+            or ip.is_link_local
+            or ip.is_reserved
+            or ip.is_multicast
+        )
+    except ValueError:
+        return True
 
 
 def serve_shortener(

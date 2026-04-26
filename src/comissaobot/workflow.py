@@ -2,14 +2,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import datetime, timedelta
 
 from .affiliate import build_affiliate_url
 from .config import Settings
-from .filters import is_offer_candidate
+from .filters import is_offer_candidate, prepare_offer, prioritize_search_terms
 from .formatting import build_offer_message, build_review_caption
 from .models import Offer
 from .repository import OfferRepository
-from .shortener import build_short_url, encode_offer_id
+from .shortener import build_short_url, encode_offer_id, is_public_base_url
 from .telegram_bot import TelegramReviewBot
 
 logger = logging.getLogger(__name__)
@@ -29,9 +30,14 @@ class OfferWorkflow:
         self.telegram_bot = telegram_bot
 
     async def scan_once(self) -> int:
+        expired = await self.cleanup_expired_pending()
+        if expired:
+            logger.info("Limpeza automatica concluiu %s ofertas pendentes expiradas.", expired)
         created = 0
+        ordered_terms = prioritize_search_terms(self.settings.search_terms, self.settings)
+        logger.info("Ordem priorizada da varredura: %s", ", ".join(ordered_terms))
         for collector in self.collectors:
-            for keyword in self.settings.search_terms:
+            for keyword in ordered_terms:
                 try:
                     offers = await asyncio.to_thread(
                         collector.search,
@@ -57,7 +63,9 @@ class OfferWorkflow:
                     message_text = build_offer_message(offer, affiliate_url)
                     offer_id = self.repository.add_pending(offer, affiliate_url, message_text)
                     short_code = encode_offer_id(offer_id)
-                    short_url = build_short_url(self.settings.shortener_base_url, short_code)
+                    short_url = ""
+                    if is_public_base_url(self.settings.shortener_base_url):
+                        short_url = build_short_url(self.settings.shortener_base_url, short_code)
                     if short_url:
                         self.repository.set_short_link(offer_id, short_code, short_url)
                         message_text = build_offer_message(offer, short_url)
@@ -82,9 +90,34 @@ class OfferWorkflow:
         return created
 
     def _should_queue(self, offer: Offer) -> bool:
+        prepare_offer(offer, self.settings)
         if self.repository.exists_by_url(offer.product_url):
             return False
-        return is_offer_candidate(offer, self.settings)
+        if self.repository.exists_by_fingerprint(offer.fingerprint):
+            return False
+        stats = self.repository.get_learning_stats(offer.fingerprint, offer.category)
+        if not is_offer_candidate(offer, self.settings, stats):
+            return False
+        return True
+
+    async def cleanup_expired_pending(self) -> int:
+        cutoff = (datetime.utcnow() - timedelta(hours=self.settings.pending_ttl_hours)).isoformat()
+        expired_offers = self.repository.get_expired_pending(cutoff)
+        if not expired_offers:
+            return 0
+
+        deleted = 0
+        for offer in expired_offers:
+            if await self.telegram_bot.delete_review_message(offer.review_message_id):
+                deleted += 1
+
+        self.repository.bulk_update_status([offer.id for offer in expired_offers], "expired")
+        logger.info(
+            "Fila expirada: %s itens marcados como expired, %s mensagens removidas do Telegram.",
+            len(expired_offers),
+            deleted,
+        )
+        return len(expired_offers)
 
     async def run_forever(self) -> None:
         while True:

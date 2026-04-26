@@ -49,11 +49,13 @@ def validate_runtime_settings() -> None:
 
 
 async def run_scan(interval_override: int | None = None) -> None:
+    from .collectors.amazon import AmazonCollector
     from .collectors.mercadolivre import MercadoLivreCollector
     from .collectors.shopee import ShopeeCollector
     from .config import load_settings
     from .repository import OfferRepository
     from .telegram_bot import TelegramReviewBot
+    from .whatsapp import WhatsAppPublisher
     from .workflow import OfferWorkflow
 
     settings = load_settings()
@@ -61,20 +63,33 @@ async def run_scan(interval_override: int | None = None) -> None:
         settings.scan_interval_seconds = interval_override
 
     repository = OfferRepository(settings.database_path)
+    whatsapp_publisher = WhatsAppPublisher(
+        access_token=settings.whatsapp_access_token,
+        phone_number_id=settings.whatsapp_phone_number_id,
+        recipients=settings.whatsapp_recipients,
+    )
     telegram_bot = TelegramReviewBot(
+        settings=settings,
         token=settings.telegram_bot_token,
         review_chat_id=settings.telegram_review_chat_id,
         publish_chat_id=settings.telegram_publish_chat_id,
         repository=repository,
+        whatsapp_publisher=whatsapp_publisher,
     )
     collectors = []
     if "mercadolivre" in settings.marketplaces:
         collectors.append(MercadoLivreCollector())
+    if "amazon" in settings.marketplaces:
+        collectors.append(AmazonCollector(headless=settings.headless))
     if "shopee" in settings.marketplaces:
         collectors.append(
             ShopeeCollector(
                 headless=settings.headless,
-                user_data_dir=settings.shopee_user_data_dir,
+                user_data_dir=settings.chrome_user_data_dir or settings.shopee_user_data_dir,
+                browser_channel=settings.browser_channel,
+                chrome_profile_directory=settings.chrome_profile_directory,
+                min_delay_ms=settings.shopee_min_delay_ms,
+                max_delay_ms=settings.shopee_max_delay_ms,
             )
         )
     workflow = OfferWorkflow(
@@ -91,14 +106,22 @@ def run_bot() -> None:
     from .config import load_settings
     from .repository import OfferRepository
     from .telegram_bot import TelegramReviewBot
+    from .whatsapp import WhatsAppPublisher
 
     settings = load_settings()
     repository = OfferRepository(settings.database_path)
+    whatsapp_publisher = WhatsAppPublisher(
+        access_token=settings.whatsapp_access_token,
+        phone_number_id=settings.whatsapp_phone_number_id,
+        recipients=settings.whatsapp_recipients,
+    )
     telegram_bot = TelegramReviewBot(
+        settings=settings,
         token=settings.telegram_bot_token,
         review_chat_id=settings.telegram_review_chat_id,
         publish_chat_id=settings.telegram_publish_chat_id,
         repository=repository,
+        whatsapp_publisher=whatsapp_publisher,
     )
     telegram_bot.run()
 
@@ -124,17 +147,23 @@ def run_login_shopee() -> None:
     settings = load_settings()
     collector = ShopeeCollector(
         headless=False,
-        user_data_dir=settings.shopee_user_data_dir,
+        user_data_dir=settings.chrome_user_data_dir or settings.shopee_user_data_dir,
+        browser_channel=settings.browser_channel,
+        chrome_profile_directory=settings.chrome_profile_directory,
+        min_delay_ms=settings.shopee_min_delay_ms,
+        max_delay_ms=settings.shopee_max_delay_ms,
     )
     collector.open_login_session()
 
 
 async def run_worker(interval_override: int | None = None) -> None:
+    from .collectors.amazon import AmazonCollector
     from .collectors.mercadolivre import MercadoLivreCollector
     from .collectors.shopee import ShopeeCollector
     from .config import load_settings
     from .repository import OfferRepository
     from .telegram_bot import TelegramReviewBot
+    from .whatsapp import WhatsAppPublisher
     from .workflow import OfferWorkflow
 
     settings = load_settings()
@@ -142,20 +171,33 @@ async def run_worker(interval_override: int | None = None) -> None:
         settings.scan_interval_seconds = interval_override
 
     repository = OfferRepository(settings.database_path)
+    whatsapp_publisher = WhatsAppPublisher(
+        access_token=settings.whatsapp_access_token,
+        phone_number_id=settings.whatsapp_phone_number_id,
+        recipients=settings.whatsapp_recipients,
+    )
     telegram_bot = TelegramReviewBot(
+        settings=settings,
         token=settings.telegram_bot_token,
         review_chat_id=settings.telegram_review_chat_id,
         publish_chat_id=settings.telegram_publish_chat_id,
         repository=repository,
+        whatsapp_publisher=whatsapp_publisher,
     )
     collectors = []
     if "mercadolivre" in settings.marketplaces:
         collectors.append(MercadoLivreCollector())
+    if "amazon" in settings.marketplaces:
+        collectors.append(AmazonCollector(headless=settings.headless))
     if "shopee" in settings.marketplaces:
         collectors.append(
             ShopeeCollector(
                 headless=settings.headless,
-                user_data_dir=settings.shopee_user_data_dir,
+                user_data_dir=settings.chrome_user_data_dir or settings.shopee_user_data_dir,
+                browser_channel=settings.browser_channel,
+                chrome_profile_directory=settings.chrome_profile_directory,
+                min_delay_ms=settings.shopee_min_delay_ms,
+                max_delay_ms=settings.shopee_max_delay_ms,
             )
         )
     workflow = OfferWorkflow(
